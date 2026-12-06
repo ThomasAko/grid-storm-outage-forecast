@@ -1,0 +1,73 @@
+# Databricks Asset Bundle: deploys the pipeline as a serverless Lakeflow job,
+# with Unity Catalog schemas (bronze / silver / gold), a landing volume and an
+# MLflow experiment.
+#
+#   databricks bundle validate -t free
+#   databricks bundle deploy   -t free
+#   databricks bundle run      -t free storm_outage_pipeline
+bundle:
+  name: storm_outage_forecast
+
+include:
+  - resources/*.yml
+
+sync:
+  exclude:
+    - data/**
+    - data_synthetic/**
+    - infra/**
+    - api/**
+    - reports/**
+    - tests/**
+    - mlruns/**
+
+variables:
+  catalog:
+    description: Unity Catalog catalog to create the schemas in (Free Edition and new workspaces have one named "workspace")
+    default: workspace
+  years:
+    description: Years to process (HRRR day-ahead forecasts exist from July 2018)
+    default: "2018-2024"
+  start_date:
+    default: "2018-08-01"
+  train_end_year:
+    default: "2021"
+  valid_years:
+    default: "2022"
+  test_years:
+    default: "2023,2024"
+  gbt_max_iter:
+    default: "120"
+  hrrr_partitions:
+    description: Spark tasks for the HRRR download (each handles a set of forecast runs)
+    default: "200"
+  # Crew allocation - ILLUSTRATIVE defaults; replace with the client's numbers.
+  crews_per_division:
+    default: "100"
+  crew_cost_per_day:
+    default: "15000"
+  value_per_customer_hour:
+    default: "10"
+  max_speedup:
+    default: "0.3"
+  ch_avoided_per_crew:
+    default: "5000"
+
+targets:
+  # Databricks Free Edition: shorter history to stay inside the daily compute
+  # quota (train 2021, validate 2022, test 2023-2024).
+  free:
+    mode: development
+    default: true
+    variables:
+      years: "2021-2024"
+      start_date: "2021-01-01"
+      gbt_max_iter: "60"
+      hrrr_partitions: "32"
+
+  # Trial or paid workspace (Databricks on AWS): August 2018 - 2024.
+  full:
+    mode: development
+
+  prod:
+    mode: production

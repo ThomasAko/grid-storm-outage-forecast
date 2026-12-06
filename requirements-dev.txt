@@ -1,0 +1,8 @@
+-r requirements.txt
+pytest>=8
+duckdb>=1.1
+boto3>=1.34
+eccodes>=2.37    # writes the synthetic GRIB2 test files
+mlflow>=2.16     # optional locally; used on Databricks
+# Databricks code-path test (make test-databricks) needs, in its own env:
+#   pip install "pyspark[connect]>=4.0" mlflow pytest pygrib shapely pyshp eccodes duckdb

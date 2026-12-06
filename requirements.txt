@@ -1,0 +1,6 @@
+pyspark==3.5.4   # matches AWS Glue 5.0 (Python 3.11, Java 17); Databricks serverless uses Spark 4
+pandas>=2.0
+pyarrow>=15
+pygrib>=2.1.5    # HRRR GRIB2 decoding (wheels bundle ecCodes)
+shapely>=2.0     # grid point -> county polygon
+pyshp>=2.3       # county shapefile reader

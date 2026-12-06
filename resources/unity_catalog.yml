@@ -1,0 +1,29 @@
+# Unity Catalog objects: medallion schemas, the raw-file landing volume and
+# the MLflow experiment. The registered model is created by the training task
+# as <catalog>.<gold schema>.storm_outage_gbt.
+resources:
+  schemas:
+    bronze:
+      catalog_name: ${var.catalog}
+      name: storm_outage_bronze
+      comment: Raw source files (landing volume) and EAGLE-I records as delivered, with lineage columns.
+    silver:
+      catalog_name: ${var.catalog}
+      name: storm_outage_silver
+      comment: Cleaned and conformed outage, county and weather tables.
+    gold:
+      catalog_name: ${var.catalog}
+      name: storm_outage_gold
+      comment: Modelling table, predictions, business-value tables, analysis views and the registered model.
+
+  volumes:
+    landing:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.bronze.name}
+      name: landing
+      volume_type: MANAGED
+      comment: Raw files - EAGLE-I CSVs (Figshare), Census gazetteer, NOAA GHCN-Daily yearly CSVs.
+
+  experiments:
+    storm_outage:
+      name: /Users/${workspace.current_user.userName}/storm-outage-forecast
