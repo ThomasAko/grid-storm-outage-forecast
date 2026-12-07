@@ -18,3 +18,7 @@ mlruns/
 .venv-dbx/
 .DS_store
 .DS_Store
+dist/
+build/
+*.egg-info/
+src/outage_forecast/_sql/

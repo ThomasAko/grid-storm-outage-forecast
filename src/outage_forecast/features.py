@@ -100,6 +100,10 @@ def build_features(panel: DataFrame, daily: DataFrame, observed: DataFrame, fore
 
 
 def split_col(cfg: PipelineConfig) -> F.Column:
+    if cfg.test_start:  # date-based split
+        test = F.col("local_date") >= F.lit(cfg.test_start).cast("date")
+        valid = F.col("local_date") >= F.lit(cfg.valid_start or cfg.test_start).cast("date")
+        return F.when(test, "test").when(valid, "valid").otherwise("train")
     return (F.when(F.col("year") <= cfg.train_end_year, "train")
             .when(F.col("year").isin(list(cfg.valid_years)), "valid")
             .when(F.col("year").isin(list(cfg.test_years)), "test")

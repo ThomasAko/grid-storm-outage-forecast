@@ -12,6 +12,8 @@ include:
   - resources/*.yml
 
 sync:
+  # The job runs the wheel from the landing volume; the synced files are only
+  # there to browse (and for the what-if notebook).
   exclude:
     - data/**
     - data_synthetic/**
@@ -22,6 +24,9 @@ sync:
     - mlruns/**
 
 variables:
+  wheel_version:
+    description: Version in pyproject.toml; bump both when the code changes so the job environment reinstalls it
+    default: "1.0.2"
   catalog:
     description: Unity Catalog catalog to create the schemas in (Free Edition and new workspaces have one named "workspace")
     default: workspace
@@ -38,6 +43,17 @@ variables:
     default: "2023,2024"
   gbt_max_iter:
     default: "120"
+  valid_start:
+    description: Optional date-based split (YYYY-MM-DD); empty = split by year
+    default: ""
+  test_start:
+    default: ""
+  hrrr_hour_step:
+    description: 1 = every forecast hour; 3 = every 3rd hour (about 3x less forecast work)
+    default: "1"
+  events:
+    description: Case-study storms "Name|start|end|ST/ST;..."; empty = all five built-in storms
+    default: ""
   hrrr_partitions:
     description: Spark tasks for the HRRR download (each handles a set of forecast runs)
     default: "200"
@@ -54,16 +70,20 @@ variables:
     default: "5000"
 
 targets:
-  # Databricks Free Edition: shorter history to stay inside the daily compute
-  # quota (train 2021, validate 2022, test 2023-2024).
+  # Databricks Free Edition demo: two years, every 3rd forecast hour.
+  # Train 2023, tune Jan-Jun 2024, test Jul-Dec 2024 (Beryl, Helene, Milton).
   free:
     mode: development
     default: true
     variables:
-      years: "2021-2024"
-      start_date: "2021-01-01"
+      years: "2023-2024"
+      start_date: "2023-01-01"
+      valid_start: "2024-01-01"
+      test_start: "2024-07-01"
+      hrrr_hour_step: "3"
       gbt_max_iter: "60"
       hrrr_partitions: "32"
+      events: "Beryl|2024-07-08|2024-07-10|TX/LA;Helene|2024-09-26|2024-09-29|FL/GA/SC/NC/TN/VA;Milton|2024-10-09|2024-10-12|FL"
 
   # Trial or paid workspace (Databricks on AWS): August 2018 - 2024.
   full:

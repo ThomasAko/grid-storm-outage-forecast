@@ -1,4 +1,8 @@
-# The pipeline as one serverless job: each task is a step of jobs/run_step.py.
+# The pipeline as one serverless job. Each task calls an entry point of the
+# project's wheel (run_step / ingest_raw), which the job environment installs
+# from the landing volume: upload it with scripts/db_upload_wheel.sh.
+# (Code is read from a Unity Catalog volume rather than from workspace files,
+# which serverless compute on Free Edition could not read.)
 resources:
   jobs:
     storm_outage_pipeline:
@@ -14,8 +18,9 @@ resources:
         - task_key: ingest_raw
           description: "Download EAGLE-I, Census gazetteer and county boundaries, GHCN-Daily into the landing volume (skips files already there)"
           environment_key: default
-          spark_python_task:
-            python_file: ../jobs/ingest_raw.py
+          python_wheel_task:
+            package_name: outage_forecast
+            entry_point: ingest_raw
             parameters:
               - "--data_root"
               - "/Volumes/${var.catalog}/${resources.schemas.bronze.name}/${resources.volumes.landing.name}"
@@ -28,8 +33,9 @@ resources:
           depends_on:
             - task_key: ingest_raw
           environment_key: default
-          spark_python_task:
-            python_file: ../jobs/run_step.py
+          python_wheel_task:
+            package_name: outage_forecast
+            entry_point: run_step
             parameters:
               - "--step"
               - "clean_outages"
@@ -67,6 +73,14 @@ resources:
               - "${var.ch_avoided_per_crew}"
               - "--hrrr_partitions"
               - "${var.hrrr_partitions}"
+              - "--valid_start"
+              - "${var.valid_start}"
+              - "--test_start"
+              - "${var.test_start}"
+              - "--hrrr_hour_step"
+              - "${var.hrrr_hour_step}"
+              - "--events"
+              - "${var.events}"
               - "--mlflow"
               - "on"
               - "--mlflow_experiment"
@@ -76,8 +90,9 @@ resources:
           depends_on:
             - task_key: clean_outages
           environment_key: default
-          spark_python_task:
-            python_file: ../jobs/run_step.py
+          python_wheel_task:
+            package_name: outage_forecast
+            entry_point: run_step
             parameters:
               - "--step"
               - "build_weather"
@@ -115,6 +130,14 @@ resources:
               - "${var.ch_avoided_per_crew}"
               - "--hrrr_partitions"
               - "${var.hrrr_partitions}"
+              - "--valid_start"
+              - "${var.valid_start}"
+              - "--test_start"
+              - "${var.test_start}"
+              - "--hrrr_hour_step"
+              - "${var.hrrr_hour_step}"
+              - "--events"
+              - "${var.events}"
               - "--mlflow"
               - "on"
               - "--mlflow_experiment"
@@ -124,8 +147,9 @@ resources:
           depends_on:
             - task_key: clean_outages
           environment_key: default
-          spark_python_task:
-            python_file: ../jobs/run_step.py
+          python_wheel_task:
+            package_name: outage_forecast
+            entry_point: run_step
             parameters:
               - "--step"
               - "build_forecasts"
@@ -163,6 +187,14 @@ resources:
               - "${var.ch_avoided_per_crew}"
               - "--hrrr_partitions"
               - "${var.hrrr_partitions}"
+              - "--valid_start"
+              - "${var.valid_start}"
+              - "--test_start"
+              - "${var.test_start}"
+              - "--hrrr_hour_step"
+              - "${var.hrrr_hour_step}"
+              - "--events"
+              - "${var.events}"
               - "--mlflow"
               - "on"
               - "--mlflow_experiment"
@@ -173,8 +205,9 @@ resources:
             - task_key: build_weather
             - task_key: build_forecasts
           environment_key: default
-          spark_python_task:
-            python_file: ../jobs/run_step.py
+          python_wheel_task:
+            package_name: outage_forecast
+            entry_point: run_step
             parameters:
               - "--step"
               - "build_features"
@@ -212,6 +245,14 @@ resources:
               - "${var.ch_avoided_per_crew}"
               - "--hrrr_partitions"
               - "${var.hrrr_partitions}"
+              - "--valid_start"
+              - "${var.valid_start}"
+              - "--test_start"
+              - "${var.test_start}"
+              - "--hrrr_hour_step"
+              - "${var.hrrr_hour_step}"
+              - "--events"
+              - "${var.events}"
               - "--mlflow"
               - "on"
               - "--mlflow_experiment"
@@ -221,8 +262,9 @@ resources:
           depends_on:
             - task_key: build_features
           environment_key: default
-          spark_python_task:
-            python_file: ../jobs/run_step.py
+          python_wheel_task:
+            package_name: outage_forecast
+            entry_point: run_step
             parameters:
               - "--step"
               - "train_model"
@@ -260,6 +302,14 @@ resources:
               - "${var.ch_avoided_per_crew}"
               - "--hrrr_partitions"
               - "${var.hrrr_partitions}"
+              - "--valid_start"
+              - "${var.valid_start}"
+              - "--test_start"
+              - "${var.test_start}"
+              - "--hrrr_hour_step"
+              - "${var.hrrr_hour_step}"
+              - "--events"
+              - "${var.events}"
               - "--mlflow"
               - "on"
               - "--mlflow_experiment"
@@ -269,8 +319,9 @@ resources:
           depends_on:
             - task_key: train_model
           environment_key: default
-          spark_python_task:
-            python_file: ../jobs/run_step.py
+          python_wheel_task:
+            package_name: outage_forecast
+            entry_point: run_step
             parameters:
               - "--step"
               - "allocate_crews"
@@ -308,6 +359,14 @@ resources:
               - "${var.ch_avoided_per_crew}"
               - "--hrrr_partitions"
               - "${var.hrrr_partitions}"
+              - "--valid_start"
+              - "${var.valid_start}"
+              - "--test_start"
+              - "${var.test_start}"
+              - "--hrrr_hour_step"
+              - "${var.hrrr_hour_step}"
+              - "--events"
+              - "${var.events}"
               - "--mlflow"
               - "on"
               - "--mlflow_experiment"
@@ -317,8 +376,9 @@ resources:
           depends_on:
             - task_key: allocate_crews
           environment_key: default
-          spark_python_task:
-            python_file: ../jobs/run_step.py
+          python_wheel_task:
+            package_name: outage_forecast
+            entry_point: run_step
             parameters:
               - "--step"
               - "case_studies"
@@ -356,6 +416,14 @@ resources:
               - "${var.ch_avoided_per_crew}"
               - "--hrrr_partitions"
               - "${var.hrrr_partitions}"
+              - "--valid_start"
+              - "${var.valid_start}"
+              - "--test_start"
+              - "${var.test_start}"
+              - "--hrrr_hour_step"
+              - "${var.hrrr_hour_step}"
+              - "--events"
+              - "${var.events}"
               - "--mlflow"
               - "on"
               - "--mlflow_experiment"
@@ -365,8 +433,9 @@ resources:
           depends_on:
             - task_key: case_studies
           environment_key: default
-          spark_python_task:
-            python_file: ../jobs/run_step.py
+          python_wheel_task:
+            package_name: outage_forecast
+            entry_point: run_step
             parameters:
               - "--step"
               - "publish"
@@ -404,6 +473,14 @@ resources:
               - "${var.ch_avoided_per_crew}"
               - "--hrrr_partitions"
               - "${var.hrrr_partitions}"
+              - "--valid_start"
+              - "${var.valid_start}"
+              - "--test_start"
+              - "${var.test_start}"
+              - "--hrrr_hour_step"
+              - "${var.hrrr_hour_step}"
+              - "--events"
+              - "${var.events}"
               - "--mlflow"
               - "on"
               - "--mlflow_experiment"
@@ -414,6 +491,7 @@ resources:
             # Environment 4 or later: Spark ML (pyspark.ml) and mlflow.spark on serverless.
             environment_version: "4"
             dependencies:
+              - "/Volumes/${var.catalog}/${resources.schemas.bronze.name}/${resources.volumes.landing.name}/artifacts/outage_forecast-${var.wheel_version}-py3-none-any.whl"
               - "mlflow>=2.16"
               - "pygrib>=2.1.5"      # GRIB2 decoding (bundles ecCodes)
               - "shapely>=2.0"

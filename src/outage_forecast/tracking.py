@@ -83,6 +83,10 @@ class _Run(_NoRun):
             signature = infer_signature(example, preds)
             reg = f"{cfg.uc_catalog}.{cfg.gold_schema}.{cfg.model_prefix}_{name}" if cfg.uc_catalog else None
             kwargs = dict(signature=signature, registered_model_name=reg)
+        if cfg.data_root.startswith("/Volumes/"):
+            # Serverless and shared clusters stage Spark ML models through a
+            # Unity Catalog volume; use the project's landing volume.
+            kwargs["dfs_tmpdir"] = cfg.path("tmp", "mlflow")
             try:  # MLflow 3 names the model with `name`
                 info = mlflow.spark.log_model(pm, name=f"model_{name}", **kwargs)
             except TypeError:  # MLflow 2

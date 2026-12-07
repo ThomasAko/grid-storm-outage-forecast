@@ -215,15 +215,23 @@ def load_grid(path: str) -> dict:
 # --------------------------------------------------------------------------
 # One forecast run -> county features for the next local day
 # --------------------------------------------------------------------------
-def process_run(base: str, run_date: date, cycle: int, fh0: int, fh1: int, grid: dict):
-    """Return a pandas DataFrame (one row per county) or None if the run is missing."""
+def process_run(base: str, run_date: date, cycle: int, fh0: int, fh1: int, grid: dict, step: int = 1):
+    """Return a pandas DataFrame (one row per county) or None if the run is missing.
+
+    step > 1 reads every step-th forecast hour only (faster). Hourly maxima
+    are then taken over the sampled hours, and hourly rain is scaled by step
+    as an approximation of the day's total.
+    """
     import pandas as pd
 
     acc: dict[str, np.ndarray] = {}
     cum_first: dict[str, np.ndarray] = {}
     cum_last: dict[str, np.ndarray] = {}
     hours = 0
-    for h in range(fh0, fh1 + 1):
+    hours_to_read = list(range(fh0, fh1 + 1, step))
+    if hours_to_read[-1] != fh1:
+        hours_to_read.append(fh1)
+    for h in hours_to_read:
         path = grib_path(base, run_date, cycle, h)
         try:
             index = parse_idx(read_bytes(path + ".idx").decode())
@@ -238,14 +246,14 @@ def process_run(base: str, run_date: date, cycle: int, fh0: int, fh1: int, grid:
             got = True
             if name not in acc:
                 acc[name] = ((v > 0.5).astype("float32") if kind == "any"
-                             else np.nan_to_num(v) if kind == "sum" else v.copy())
+                             else np.nan_to_num(v) * step if kind == "sum" else v.copy())
                 continue
             if kind == "max":
                 np.fmax(acc[name], v, out=acc[name])
             elif kind == "min":
                 np.fmin(acc[name], v, out=acc[name])
             elif kind == "sum":
-                acc[name] += np.nan_to_num(v)
+                acc[name] += np.nan_to_num(v) * step
             elif kind == "any":
                 np.fmax(acc[name], (v > 0.5).astype("float32"), out=acc[name])
         for name, pattern, scale in CUMULATIVE_FIELDS:
@@ -293,7 +301,7 @@ def process_run(base: str, run_date: date, cycle: int, fh0: int, fh1: int, grid:
     return out.drop(columns="county")[["fips", "date", *OUTPUT_COLUMNS]]
 
 
-def run_partition(batches, base: str, cycle: int, fh0: int, fh1: int, grid_path: str):
+def run_partition(batches, base: str, cycle: int, fh0: int, fh1: int, grid_path: str, step: int = 1):
     """mapInPandas body: each input row is one run date."""
     import pandas as pd
 
@@ -302,7 +310,7 @@ def run_partition(batches, base: str, cycle: int, fh0: int, fh1: int, grid_path:
         frames = []
         for rd in pdf["run_date"]:
             rd = rd if isinstance(rd, date) else pd.Timestamp(rd).date()
-            out = process_run(base, rd, cycle, fh0, fh1, grid)
+            out = process_run(base, rd, cycle, fh0, fh1, grid, step)
             if out is not None:
                 frames.append(out)
         if frames:

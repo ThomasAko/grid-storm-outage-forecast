@@ -55,8 +55,8 @@ def run_case_studies(cfg: PipelineConfig, spark, wind_threshold: float, with_div
             continue
         divisions = sorted({STATE_TO_DIVISION[abbr_to_fips[s]] for s in states if s in abbr_to_fips})
         window = F.col("local_date").between(F.lit(start).cast("date"), F.lit(end).cast("date"))
-        if year in cfg.test_years or cfg.retrain_case_studies.lower() not in ("yes", "true", "1"):
-            source = "main model (event in test years)" if year in cfg.test_years else "main model (in-sample)"
+        if cfg.in_test(start) or cfg.retrain_case_studies.lower() not in ("yes", "true", "1"):
+            source = "main model (event in test period)" if cfg.in_test(start) else "main model (in-sample)"
             p = preds_main.filter(window)
         else:
             source = f"retrained without {year}"

@@ -103,11 +103,12 @@ resource "aws_s3_object" "package" {
   etag   = data.archive_file.package.output_md5
 }
 
-resource "aws_s3_object" "config_module" {
-  bucket = aws_s3_bucket.lake.id
-  key    = "code/config.py"
-  source = "${local.repo_root}/src/outage_forecast/config.py"
-  etag   = filemd5("${local.repo_root}/src/outage_forecast/config.py")
+resource "aws_s3_object" "shell_modules" {
+  for_each = toset(["config", "ingest"])
+  bucket   = aws_s3_bucket.lake.id
+  key      = "code/${each.key}.py"
+  source   = "${local.repo_root}/src/outage_forecast/${each.key}.py"
+  etag     = filemd5("${local.repo_root}/src/outage_forecast/${each.key}.py")
 }
 
 resource "aws_s3_object" "job_scripts" {
@@ -192,9 +193,9 @@ resource "aws_glue_job" "ingest_raw" {
   default_arguments = {
     "--data_root"      = local.data_root
     "--years"          = var.years
-    "--extra-py-files" = "${local.code_root}/config.py"
+    "--extra-py-files" = "${local.code_root}/config.py,${local.code_root}/ingest.py"
   }
-  depends_on = [aws_s3_object.job_scripts, aws_s3_object.config_module]
+  depends_on = [aws_s3_object.job_scripts, aws_s3_object.shell_modules]
 }
 
 # Jobs 2-6: PySpark

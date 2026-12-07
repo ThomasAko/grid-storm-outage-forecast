@@ -14,7 +14,11 @@ def main(path):
     m = {(x["split"], x["model"], x["metric"]): x["value"] for x in r["model_metrics"]}
     a, sp = r["assumptions"], r["splits"]
     t = "test"
-    out = [f"## Results (held-out test years: {', '.join(map(str, sp['test_years']))})", ""]
+    if sp.get("test_start"):
+        period = f"{sp['test_start']} to {sp.get('end_year', '')}-12-31"
+    else:
+        period = "years " + ", ".join(map(str, sp["test_years"]))
+    out = [f"## Results (held-out test period: {period})", ""]
 
     out += ["### 1. Severity forecast quality (PR-AUC; higher is better)", "",
             "| Method | " + " | ".join(LEVELS.values()) + " |", "|---|" + "---|" * len(LEVELS)]

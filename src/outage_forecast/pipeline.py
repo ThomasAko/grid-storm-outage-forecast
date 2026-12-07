@@ -102,13 +102,19 @@ def build_forecasts(cfg: PipelineConfig, spark) -> None:
     if not todo:
         return
     _ship_code_to_workers()
-    runs = spark.createDataFrame(pd.DataFrame({"run_date": todo}))
-    runs = runs.repartition(max(1, min(cfg.hrrr_partitions, len(todo))))
     schema = "fips string, date date, " + ", ".join(f"{c} double" for c in hrrr.OUTPUT_COLUMNS)
     fn = functools.partial(hrrr.run_partition, base=cfg.hrrr_base, cycle=cfg.hrrr_cycle,
-                           fh0=cfg.hrrr_first_fh, fh1=cfg.hrrr_last_fh, grid_path=grid_path)
-    out = runs.mapInPandas(fn, schema).withColumn("year", F.year("date"))
-    write_table(out, cfg, "hrrr_daily", ["year"], mode="append" if done else "overwrite")
+                           fh0=cfg.hrrr_first_fh, fh1=cfg.hrrr_last_fh, grid_path=grid_path,
+                           step=cfg.hrrr_hour_step)
+    # Written in batches so an interrupted run keeps what it finished.
+    size = max(1, cfg.hrrr_batch_days)
+    for i in range(0, len(todo), size):
+        batch = todo[i:i + size]
+        runs = spark.createDataFrame(pd.DataFrame({"run_date": batch}))
+        runs = runs.repartition(max(1, min(cfg.hrrr_partitions, len(batch))))
+        out = runs.mapInPandas(fn, schema).withColumn("year", F.year("date"))
+        write_table(out, cfg, "hrrr_daily", ["year"], mode="append" if (done or i > 0) else "overwrite")
+        LOG.info("HRRR batch %d-%d of %d written", i + 1, i + len(batch), len(todo))
 
 
 def _run_exists(cfg, run_date) -> bool:
@@ -306,8 +312,11 @@ def publish(cfg: PipelineConfig, spark) -> None:
         "assumptions": {**allocate.scenario_dict(allocate.default_scenario(cfg)),
                         "severity_thresholds": list(cfg.severity_thresholds),
                         "note": "Cost parameters are illustrative placeholders, not utility data."},
-        "splits": {"start_date": cfg.start_date, "train_end_year": cfg.train_end_year,
-                   "valid_years": list(cfg.valid_years), "test_years": list(cfg.test_years)},
+        "splits": {"start_date": cfg.start_date, "end_year": max(cfg.years),
+                   "train_end_year": cfg.train_end_year,
+                   "valid_years": list(cfg.valid_years), "test_years": list(cfg.test_years),
+                   "valid_start": cfg.valid_start, "test_start": cfg.test_start,
+                   "hrrr_hour_step": cfg.hrrr_hour_step},
         "model_metrics": rows("model_metrics"),
         "severity_confusion": rows("severity_confusion"),
         "feature_importance": rows("feature_importance"),
@@ -331,7 +340,9 @@ def _strip_sql(text: str) -> str:
 
 def _sql_files() -> list[str]:
     here = os.path.dirname(os.path.abspath(__file__))
-    for base in (os.path.join(here, "..", "..", "sql", "analysis"), "sql/analysis", "../sql/analysis"):
+    for base in (os.path.join(here, "_sql"),                       # installed wheel
+                 os.path.join(here, "..", "..", "sql", "analysis"),  # source checkout
+                 "sql/analysis", "../sql/analysis"):
         files = glob.glob(os.path.join(base, "*.sql"))
         if files:
             return files

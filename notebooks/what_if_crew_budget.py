@@ -9,6 +9,11 @@
 
 # COMMAND ----------
 
+# MAGIC %pip install /Volumes/workspace/dev_athomistique_storm_outage_bronze/landing/artifacts/outage_forecast-1.0.2-py3-none-any.whl
+# MAGIC # ^ adjust to your bronze schema / volume (the wheel uploaded by scripts/db_upload_wheel.sh)
+
+# COMMAND ----------
+
 dbutils.widgets.text("catalog", "workspace")
 dbutils.widgets.text("gold_schema", "storm_outage_gold")
 dbutils.widgets.text("crews_per_division", "100")
@@ -20,10 +25,7 @@ dbutils.widgets.text("ch_avoided_per_crew", "5000")
 # COMMAND ----------
 
 import functools
-import os
-import sys
 
-sys.path.insert(0, os.path.abspath("../src"))
 from outage_forecast import allocate  # noqa: E402
 from outage_forecast.divisions import STATE_TO_DIVISION  # noqa: E402
 from outage_forecast.pipeline import DAILY_SCHEMA, _group_policies, _ship_code_to_workers, summarize_policies  # noqa: E402

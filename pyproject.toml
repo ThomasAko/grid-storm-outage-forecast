@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "outage_forecast"
+version = "1.0.2"
+description = "Storm outage forecasting and crew allocation (EAGLE-I + NOAA HRRR, PySpark)"
+requires-python = ">=3.10"
+# Runtime libraries are provided by the platform (Spark, pandas) or listed in
+# the Databricks job environment / Glue job arguments, so none are pinned here.
+
+[project.scripts]
+run_step = "outage_forecast.cli:run_step"
+ingest_raw = "outage_forecast.cli:ingest_raw"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+outage_forecast = ["_sql/*.sql"]

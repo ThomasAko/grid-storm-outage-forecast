@@ -103,6 +103,10 @@ class PipelineConfig:
     train_end_year: int = 2021                   # train: years <= this
     valid_years: tuple = (2022,)                 # tuning (wind-rule threshold)
     test_years: tuple = (2023, 2024)             # held out, reported once
+    # Optional date-based split (overrides the year-based one when set), e.g.
+    # valid_start 2024-01-01 and test_start 2024-07-01 for a two-year demo.
+    valid_start: str = ""
+    test_start: str = ""
 
     # ---- cleaning --------------------------------------------------------
     # A date is a national "collection gap" when fewer than this share of the
@@ -118,6 +122,8 @@ class PipelineConfig:
     hrrr_first_fh: int = 12                      # forecast hours 12..36 of the 18Z run
     hrrr_last_fh: int = 36                       #   = 06Z day d .. 06Z day d+1
     hrrr_partitions: int = 200                   # Spark tasks for the forecast download
+    hrrr_hour_step: int = 1                      # 3 = read every 3rd forecast hour (faster demo runs)
+    hrrr_batch_days: int = 60                    # forecast days written per batch (resumable progress)
 
     # ---- severity levels: peak customers out at the same time -------------
     # (business assumption; crew workload grows with customers out)
@@ -196,6 +202,12 @@ class PipelineConfig:
                 value = text
             setattr(cfg, f.name, value)
         return cfg
+
+    def in_test(self, day: str) -> bool:
+        """Is this date (YYYY-MM-DD) in the held-out test period?"""
+        if self.test_start:
+            return day >= self.test_start
+        return int(day[:4]) in self.test_years
 
     def event_list(self) -> tuple:
         if not self.events:
