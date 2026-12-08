@@ -166,3 +166,47 @@ for yy in (2.67,1.67,0.67): arrow(2.12,yy,2.78,1.67)
 arrow(4.72,1.67,5.28,1.67); arrow(7.22,1.67,7.78,1.67)
 ax.text(5,-0.25,"Databricks (Unity Catalog, Asset Bundle, SQL views)  ·  or AWS (Glue, Athena, Step Functions) via Terraform",ha="center",fontsize=7.5,color=TXT2)
 fig.tight_layout(); fig.savefig(f"{OUT}/pipeline.png"); plt.close(fig)
+
+# data cleaning: rows kept and removed per year, and blank counts by month
+d=pd.read_csv(f"{E}/v_01_data_quality.csv")
+kept=d.rows_raw-d.removed_unparseable_or_negative-d.removed_impossible_counts-d.removed_unknown_county
+fig,axs=plt.subplots(1,2,figsize=(10,3.8),dpi=150,gridspec_kw={"width_ratios":[1,1.5]})
+ax=axs[0]; x=np.arange(len(d)); bot=np.zeros(len(d))
+for vals,c,n in [(kept,GRAY,"Kept"),(d.removed_unparseable_or_negative,ORANGE,"Blank count"),
+                 (d.removed_unknown_county+d.removed_impossible_counts,BLUE,"Unknown county or impossible count")]:
+    ax.bar(x,vals/1e6,0.65,bottom=bot,color=c,label=n,zorder=3,edgecolor="white",linewidth=1); bot+=vals/1e6
+for xi,p in zip(x,d.pct_removed): ax.text(xi,bot[xi]+0.4,f"{p:.1f}%",ha="center",fontsize=8,color=TXT)
+ax.set_xticks(x,d.year); ax.set_ylabel("Raw EAGLE-I rows (millions)"); ax.set_ylim(0,33)
+ax.grid(axis="y",color=GRID,zorder=0); ax.legend(frameon=False,fontsize=7.5,loc="lower left")
+title(ax,"Rows kept and removed (% removed)")
+m=f"{E}/blank_counts_by_month.csv"
+if os.path.exists(m):
+    b=pd.read_csv(m); ax=axs[1]
+    ax.bar(np.arange(len(b)),b.pct_blank,0.75,color=ORANGE,zorder=3)
+    ax.set_xticks(np.arange(0,len(b),3),[s for s in b.ym][::3],rotation=0,fontsize=7.5)
+    ax.set_ylabel("% of rows with a blank count"); ax.grid(axis="y",color=GRID,zorder=0)
+    title(ax,"Blank counts by month, 2020-2021 (none from 2022)")
+fig.tight_layout(); fig.savefig(f"{OUT}/data_cleaning.png"); plt.close(fig)
+
+# 72 scenarios: model and gust-rule net value by crew cost x value per customer-hour
+d=pd.read_csv(f"{E}/v_09_sensitivity.csv")
+vals=sorted(d.value_per_customer_hour.unique()); costs=sorted(d.crew_cost_usd.unique())
+fig,ax=plt.subplots(figsize=(8,4.2),dpi=150)
+M=np.zeros((len(vals),len(costs)))
+for i,v in enumerate(vals):
+    for j,c in enumerate(costs):
+        g=d[(d.value_per_customer_hour==v)&(d.crew_cost_usd==c)]
+        M[i,j]=g.model_net_musd.median()
+        k=(g.model_net_musd>0).sum()
+        mt="$0M" if round(M[i,j])==0 else f"{'+' if M[i,j]>0 else '−'}${abs(M[i,j]):,.0f}M"
+        ax.text(j,i,f"model {mt}\ngust rule −${abs(g.wind_rule_net_musd.median()):,.0f}M\nmodel > 0 in {k} of {len(g)}",
+                ha="center",va="center",fontsize=8,color=TXT)
+lim=np.abs(M).max()
+from matplotlib.colors import TwoSlopeNorm, LinearSegmentedColormap
+cmap=LinearSegmentedColormap.from_list("div",["#f9c9b0","#efefef","#9dc8f7"])
+ax.imshow(M,cmap=cmap,norm=TwoSlopeNorm(0,-lim,lim),aspect="auto")
+ax.set_xticks(range(len(costs)),[f"${c:,.0f}" for c in costs]); ax.set_yticks(range(len(vals)),[f"${v:,.0f}" for v in vals])
+ax.set_xlabel("Cost of one crew for one day"); ax.set_ylabel("Value of one customer-hour avoided")
+for s in ax.spines.values(): s.set_visible(False)
+title(ax,"Net value in 2024, median over crew budget and speed-up (8 scenarios per cell)")
+fig.tight_layout(); fig.savefig(f"{OUT}/sensitivity_grid.png"); plt.close(fig)

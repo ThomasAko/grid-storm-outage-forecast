@@ -9,8 +9,8 @@ with the **weather forecasts the National Weather Service actually issued
 the day before** to forecast, for every county, how severe tomorrow's
 outages will be and how many customer-hours of interruption to expect. An
 **optimiser** then turns the forecast into a crew allocation under a fixed
-regional budget, and its value is measured in dollars against today's rule
-of thumb and against perfect foresight, over a whole year and storm by storm.
+regional budget, and its value is measured in dollars against a simple wind-threshold
+rule and against perfect foresight, over a whole year and storm by storm.
 
 **Status:** runs end to end on Databricks Free Edition. Version 2 trains on
 2020-2022, validates on 2023 and is tested once on all of 2024, with
@@ -32,13 +32,23 @@ deploys to **Databricks** (Asset Bundle, Unity Catalog, Delta Lake) or to
 | Databricks | Asset Bundles, serverless jobs, Unity Catalog (bronze/silver/gold, volume, model registry), Delta Lake (liquid clustering, CHECK constraints), MLflow, Databricks SQL views, what-if notebook |
 | AWS | Glue (PySpark), S3, Glue Data Catalog, Athena, Step Functions, Lambda, Terraform |
 
+**In plain words:** every afternoon, a utility has to decide where to send
+its repair crews before tomorrow's weather hits. This project takes five
+years of government outage records and the weather forecasts that were
+actually issued the day before, learns which forecasts led to which
+outages, and then recommends how many crews to send to each county.
+Compared with a simple rule, "send crews where the wind will be strongest",
+the recommendation finds the damaged counties far more reliably and turns
+that rule's large loss into a small gain; it still leaves most of the
+possible value on the table, and the README says why.
+
 ## 1. Business questions
 
 1. **Severity:** which counties face an outage event tomorrow, and how bad
    (minor, moderate, major, severe)?
 2. **Impact:** how many customer-hours of interruption should each county expect?
 3. **Allocation:** with a fixed number of crews per region, where should they go?
-4. **Value:** how much better than today's wind rule, under the client's own
+4. **Value:** how much better than a simple wind-threshold rule, under the client's own
    cost assumptions, and how close to perfect foresight?
 5. **Proof:** how would it have done on Ida, Ian, Beryl, Helene and Milton?
 
@@ -64,17 +74,18 @@ Framing, crew benefit model, assumptions and limits:
 | **GHCN-Daily** | Global Historical Climatology Network: daily observations (rain, snow, temperature) from weather stations |
 | **FIPS code** | The 5-digit Census code that identifies a US county (state 2 digits + county 3) |
 | **Customer** | An electricity account (a home or a business), the unit utilities report outages in; not a person |
-| **Customer-hours** | Customers without power × hours without power. 10,000 customers out for 3 hours = 30,000 customer-hours. The usual measure of outage impact; reliability indices such as SAIDI are built on it. |
+| **Customer-hours** | Customers without power × hours without power. 10,000 customers out for 3 hours = 30,000 customer-hours. The usual measure of outage impact. |
+| **SAIDI** | System Average Interruption Duration Index: total customer-minutes without power in a year divided by the number of customers, i.e. how long the average customer was without power. The standard reliability figure utilities report to regulators; section 6.2's "hours without power per customer" is the same idea per state and month. |
 | **Crew, pre-staging** | A line crew is a team with a bucket truck that repairs lines. Pre-staging moves crews to where damage is expected before the storm arrives, so repairs start sooner. |
 | **Mutual assistance** | The arrangement under which utilities lend each other crews after big storms |
 | **Census division** | One of nine groups of states (e.g. South Atlantic, West South Central); used here as the region sharing one crew pool |
-| **Gust rule** | The baseline standing in for today's practice: stage crews wherever the forecast peak gust exceeds a threshold |
+| **Gust rule** | A simple baseline: stage crews wherever the forecast peak gust exceeds a threshold. Utilities actually combine meteorologists, vendor forecasts, experience and, at larger ones, their own outage models; this project does not compare against those. |
 | **PR-AUC** | Area under the precision-recall curve. For rare events it measures how well a ranking puts the real events at the top; a random ranking scores the event rate. |
 
 Assumptions that are mine, not industry facts: severity thresholds
 (1k / 5k / 25k / 100k customers out), crew pools per Census division, the
-crew benefit curve and all cost figures (section 6.6), and the gust rule as a
-stand-in for current practice.
+crew benefit curve and all cost figures (section 6.6), and the gust rule as
+the baseline.
 
 ## 3. The data
 
@@ -125,6 +136,8 @@ to two days before the forecast day.
 | 6. Local days | UTC timestamps shifted to each county's local standard time (from its longitude) | crews and weather work in local days |
 | 7. Collection gaps | A day where fewer than 80% of the 96 runs were collected nationally looks like "no outages" everywhere; such days are excluded | |
 | 8. Daily summary | Per county and day: peak customers out at once, and customer-hours (customers out × 0.25 h, summed over runs) | 4,046,519 county-days with an outage |
+
+![Data cleaning](docs/images/data_cleaning.png)
 
 The 15-minute silver table keeps **126,086,511 rows** (97% of the raw data).
 Rows removed per year (`sql/analysis/01_data_quality.sql`):
@@ -330,13 +343,49 @@ perfect foresight shows is there: false alarms on ordinary days cancel most
 of what it earns during storms. The validation year tells the same story
 (model +$3.9 M, 0.7% of perfect; gust rule -$271 M).
 
+#### The 72 cost scenarios
+
+Every dollar figure depends on four numbers nobody outside a utility knows
+well, so the allocation is re-run under every combination of:
+
+| Assumption | Values tested | Default |
+|---|---|---|
+| Crews per Census division per day (the budget) | 25, 50, 100, 200 | 100 |
+| Cost of one crew for one day | $7,500, $15,000, $30,000 | $15,000 |
+| Value of one customer-hour avoided | $5, $10, $25 | $10 |
+| Largest share of a county's customer-hours that pre-staging can avoid | 15%, 30% | 30% |
+
+4 × 3 × 3 × 2 = 72 scenarios, each scored on the full 2024 test year
+(`sql/analysis/09_sensitivity.sql`).
+
 ![Sensitivity](docs/images/sensitivity.png)
 
-Across all 72 cost scenarios (crew budget, crew cost, value per
-customer-hour, achievable speed-up) the model's allocation is worth more than
-the gust rule's, by $29 M to $1,457 M. The model is net positive in 40 of the
-72; the gust rule in 1. So the comparison with today's practice does not
-hinge on my assumptions, but whether staging pays at all does.
+**The model beats the gust rule in all 72**, by $29 M to $1,457 M. This is
+the claim that does not depend on the assumptions.
+
+![Sensitivity grid](docs/images/sensitivity_grid.png)
+
+**Whether staging pays at all does depend on them.** The model comes out
+ahead of staging nothing in 40 of the 72 scenarios; the gust rule in 1. What
+decides it is the ratio between the two prices: a staged crew has to avoid
+crew cost ÷ value per customer-hour customer-hours to pay for itself (1,500
+at the defaults, 6,000 at $30,000 and $5). When an hour without power is
+worth a lot relative to a crew ($25 per customer-hour), the model is positive
+in every scenario, up to +$1.3 B. When crews are expensive relative to it
+($30,000 and $5 or $10), no scenario is positive. At $30,000 and $5 a crew would
+have to avoid 6,000 customer-hours, more than the 5,000 one crew can, so no
+crew can ever pay: the model, like perfect foresight, stages nothing and
+scores exactly $0, while the gust rule, which ignores costs, loses $444 M.
+
+The crew budget hardly matters to the sign: the model is positive in 10 of
+the 18 scenarios at each budget, because the optimiser stops sending crews
+once the next one would not pay for itself. The achievable speed-up matters
+more (positive in 24 of 36 scenarios at 30%, 16 of 36 at 15%).
+
+For a client this is the useful output: plug in their crew rate and their
+estimate of what an hour of outage costs their customers, and the table
+says whether forecast-driven pre-staging pays, and how much better it is
+than a wind threshold.
 
 **Dollar values rest on illustrative cost assumptions**, not utility data:
 $15,000 per crew-day, $10 per customer-hour avoided, up to 5,000
