@@ -118,7 +118,7 @@ to two days before the forecast day.
 | Step | Rule | Result |
 |---|---|---|
 | 1. Unify schemas | The count column is `sum` in some years and `customers_out` in others; all columns read as text and mapped to one schema | one bronze table, 129,970,469 rows |
-| 2. Parse | Counts, county codes and timestamps that cannot be read, and negative counts, are dropped. FIPS codes that lost their leading zero (`1009`) are repaired (`01009`) | 3,206,258 rows dropped, all in 2020 (2,101,520) and 2021 (1,104,738) |
+| 2. Parse | Rows whose count, county code or timestamp cannot be read, and negative counts, are dropped. FIPS codes that lost their leading zero (`1009`) are repaired (`01009`) | 3,206,258 rows dropped, all in 2020 (2,101,520) and 2021 (1,104,738): every one has a blank count (see below) |
 | 3. Duplicates | Keep the highest reading per county and run | none found |
 | 4. Impossible counts | More customers out than 105% of the county's customers | 108,252 rows dropped |
 | 5. Unknown counties | Codes that match no Census county | 569,448 rows dropped |
@@ -136,6 +136,18 @@ Rows removed per year (`sql/analysis/01_data_quality.sql`):
 | 2022 | 25,796,465 | 0 | 18,350 | 115,928 | 0.5% |
 | 2023 | 26,101,051 | 0 | 11,527 | 115,351 | 0.5% |
 | 2024 | 27,701,334 | 0 | 39,466 | 140,604 | 0.7% |
+
+**The blank counts of 2020-2021.** In those two years 2-14% of rows each
+month carry a county and a time but no count; from 2022 there are none. They
+are spread over nearly every collection run and county, so they are not
+collector outages. Where a blank sits between readings of the same county,
+filling it with the average of its neighbours would add 9.0 M customer-hours
+in 2020 and 8.2 M in 2021, 0.7% and 0.6% of the totals kept (median filled
+value: 3 customers). About 70% of the blanks have no reading on either side
+and cannot be estimated: they look like utilities that reported their
+customers but not their outages for a while. Those county-days count as
+outage-free in the training years, a source of label noise; the 2023
+validation and 2024 test years are not affected.
 
 ### From records to a modelling table
 
