@@ -9,7 +9,7 @@
 
 # COMMAND ----------
 
-# MAGIC %pip install /Volumes/workspace/dev_athomistique_storm_outage_bronze/landing/artifacts/outage_forecast-1.0.3-py3-none-any.whl
+# MAGIC %pip install /Volumes/workspace/dev_<your_user>_storm_outage_bronze/landing/artifacts/outage_forecast-1.0.3-py3-none-any.whl
 # MAGIC # ^ adjust to your bronze schema / volume (the wheel uploaded by scripts/db_upload_wheel.sh)
 
 # COMMAND ----------
