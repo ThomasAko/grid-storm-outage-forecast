@@ -29,9 +29,9 @@
 | Small counties with no 3 km grid point inside | Nearest grid point to the county | `hrrr.build_county_grid` |
 | GHCN quality-flagged values, units | Dropped; scaled to SI | `weather.read_observations` |
 
-Check on first real run: EAGLE-I `run_start_time` is assumed to be UTC.
-`02_worst_days_national` should put the worst days on known storm dates.
-HRRR `ASNOW` is assumed to be in metres (converted to mm).
+EAGLE-I `run_start_time` is treated as UTC; the real run confirms it:
+`02_worst_days_national` puts the worst days on known storm dates (README
+section 6.1). HRRR `ASNOW` is assumed to be in metres (converted to mm).
 
 ## `features` (gold, one row per county-day)
 

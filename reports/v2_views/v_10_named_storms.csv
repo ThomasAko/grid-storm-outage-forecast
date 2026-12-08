@@ -1,0 +1,6 @@
+event,model_source,actual_customer_hours,predicted_customer_hours,top20_hit_model,top20_hit_wind_rule,major_county_days,major_days_forecast_moderate_plus,model_net_musd,wind_rule_net_musd,perfect_net_musd
+Beryl,main model (event in test period),114662765,3407932,13.0,12.0,17.0,6.0,3.19,3.34,10.16
+Helene,main model (event in test period),144892667,31663568,3.0,0.0,101.0,28.0,6.77,1.35,19.19
+Ian,retrained without 2022,145250270,5120248,11.0,16.0,69.0,16.0,6.75,6.1,13.45
+Ida,retrained without 2021,88824084,4679431,12.0,15.0,37.0,8.0,4.51,2.85,19.92
+Milton,main model (event in test period),136913179,90773617,13.0,16.0,78.0,40.0,10.83,4.35,13.27

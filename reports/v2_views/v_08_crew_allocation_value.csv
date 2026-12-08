@@ -1,0 +1,11 @@
+split,policy,wind_threshold_ms,crew_days_used,customer_hours_avoided,crew_cost_musd,net_value_musd,pct_of_perfect_foresight
+valid,perfect,,39284,113019772,589.26,540.94,100.0
+valid,model,,23627,35827677,354.41,3.87,0.7
+valid,none,,0,0,0.0,0.0,0.0
+valid,wind_rule,36.0,19000,1383237,285.0,-271.17,-50.1
+valid,climatology,,46740,23627815,701.1,-464.82,-85.9
+test,perfect,,41066,122009689,615.99,604.11,100.0
+test,model,,25602,39839994,384.03,14.37,2.4
+test,none,,0,0,0.0,0.0,0.0
+test,wind_rule,36.0,20400,3986903,306.0,-266.13,-44.1
+test,climatology,,46908,25648092,703.62,-447.14,-74.0

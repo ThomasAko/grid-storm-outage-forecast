@@ -1,0 +1,4 @@
+model,pr_auc_minor_plus,pr_auc_moderate_plus,pr_auc_major_plus,pr_auc_severe,pct_customer_hours_in_top_1pct
+gbt,0.384,0.2,0.148,0.185,46.2
+climatology,0.185,0.053,0.014,0.004,20.9
+wind_rule,0.079,0.022,0.009,0.005,13.8

@@ -45,8 +45,8 @@ and rules of thumb such as "stage crews where forecast gusts exceed X".
 | Models | four gradient-boosted tree classifiers for P(level >= k) (an ordinal model built from binary ones), one gradient-boosted regressor for customer-hours on event days; combined into a probability for each level and expected customer-hours |
 | Crew pool | a fixed number of crews per Census division per day, the stand-in for a regional mutual-assistance group |
 | Recommendation | crews per county, from an optimiser that maximises expected avoided outage cost minus crew cost within the pool; it stages nothing when no crew would pay for itself |
-| Validation | by time: train August 2018-2021, validate 2022, test 2023-2024 (reported once) |
-| Baselines | wind rule (threshold tuned on 2022 for the best net value, which is generous to it), county history, perfect foresight (upper bound), no pre-staging |
+| Validation | by time, never at random. Full target: train August 2018-2021, validate 2022, test 2023-2024. Version 2 run (Free Edition): train 2020-2022, validate 2023, test 2024. Test reported once. |
+| Baselines | wind rule (threshold tuned on the validation year for the best net value, which is generous to it), county history, perfect foresight (upper bound), no pre-staging |
 | Technical metrics | PR-AUC per severity level (events are rare), share of all customer-hours caught in the top 1% of county-days, predicted vs actual totals, predicted vs actual level matrix |
 | Business metric | net value of each allocation policy on the test years, and as a share of perfect foresight |
 
@@ -81,7 +81,7 @@ maximises the probability-weighted benefit. A 30% chance of 100,000
 customer-hours calls for a different response from a certain 30,000.
 
 Before allocating, forecast customer-hours are scaled so that their total
-matches actual customer-hours in the validation year (2022). The optimiser
+matches actual customer-hours in the validation year. The optimiser
 sends crews in proportion to expected damage, so a forecast that ranks
 counties well but is too low overall would under-stage.
 
