@@ -12,11 +12,12 @@ allocation under a fixed regional budget, and its value is measured in
 dollars against today's rule of thumb and against perfect foresight, overall
 and storm by storm.
 
-**Status:** version 1 ran end to end on Databricks Free Edition at demo scale
-(2023-2024, every 3rd forecast hour), replaying Hurricanes Beryl, Helene and
-Milton. Its results and what they motivate for version 2 are in
-[section 5](#5-results-version-1). The pipeline is built for the full
-August 2018-2024 window (target `full`).
+**Status:** runs end to end on Databricks Free Edition. Version 2 trains on
+2020-2022, validates on 2023 and tests on all of 2024, with out-of-sample
+replays of Hurricanes Ida, Ian, Beryl, Helene and Milton. Version 1, a
+smaller demo run, and what changed between them are in
+[section 5](#5-results). The pipeline is built for the full August 2018-2024
+window (target `full`).
 
 Built with **PySpark**, **Spark ML**, **SQL** and **MLflow**; one codebase
 deploys to **Databricks** (Asset Bundle, Unity Catalog, Delta Lake) or to
@@ -112,74 +113,98 @@ laptop with DuckDB (`scripts/query_local.py`).
 | `10_named_storms` | Ida, Ian, Beryl, Helene, Milton |
 | `11_daily_watchlist` | One day's ranked counties with recommended crews |
 
-## 5. Results (version 1)
+## 5. Results
 
-### Scope of the run
+Two runs, both on Databricks Free Edition. Version 1 was a quick demo-scale
+run; its weaknesses set the scope of version 2. Every number below comes from
+the run's `summary.json` (kept in `reports/summary_v1.json` and
+`reports/summary_v2.json`; full tables in `reports/RESULTS_v1.md` and
+`reports/RESULTS_v2.md`).
 
-| | Version 1 (this run) |
-|---|---|
-| Platform | Databricks Free Edition, serverless job (bundle target `free`) |
-| Weather forecast | HRRR 18Z run of the day before, every 3rd forecast hour (12, 15, ..., 36) |
-| Training | January-December 2023 |
-| Validation (tuning, calibration) | January-June 2024 |
-| Test (reported once) | July-December 2024: Hurricanes Beryl, Helene and Milton |
-| Counties | All US counties monitored by EAGLE-I |
+| | Version 1 (demo) | Version 2 |
+|---|---|---|
+| Training | 2023 | 2020-2022 (Laura, Ida, Ian) |
+| Validation (tuning, calibration) | Jan-Jun 2024 | 2023 |
+| Test (reported once) | Jul-Dec 2024 | All of 2024 |
+| Storm replays | Beryl, Helene, Milton | Ida, Ian, Beryl, Helene, Milton |
+| Weather forecast | HRRR 18Z run of the day before, every 3rd forecast hour (12, 15, ..., 36) | same |
+| Counties | All US counties monitored by EAGLE-I | same |
 
-### What works: the forecast ranks risk far better than current practice
+The two test periods differ (half a year vs a full year), so compare
+rates and shares between versions, not dollar totals.
 
-PR-AUC on the test period (higher is better; a random ranking scores the base rate):
+### Version 2: the forecast ranks risk far better than current practice
+
+PR-AUC on the 2024 test year (higher is better; a random ranking scores the
+base rate):
 
 | Method | Minor+ (>= 1k out) | Moderate+ (>= 5k) | Major+ (>= 25k) | Severe (>= 100k) |
 |---|---|---|---|---|
-| Model (HRRR forecast + history) | 0.357 | 0.174 | 0.037 | 0.014 |
-| Forecast peak gust | 0.081 | 0.034 | 0.019 | 0.013 |
-| County history | 0.213 | 0.073 | 0.015 | 0.003 |
-| Base rate | 0.046 | 0.007 | 0.001 | 0.0002 |
+| **Model (HRRR forecast + history)** | **0.384** | **0.200** | **0.148** | **0.185** |
+| Forecast peak gust | 0.079 | 0.022 | 0.009 | 0.005 |
+| County history | 0.185 | 0.053 | 0.014 | 0.004 |
+| Base rate | 0.045 | 0.0065 | 0.0007 | 0.0001 |
 
-- The model's PR-AUC is 8x (Minor+) to about 70x (Severe) a random ranking,
-  and above both rules of thumb at every level.
-- The 1% of county-days the model rates riskiest hold **34%** of all
-  customer-hours of interruption, against 18% for the forecast-gust ranking
-  and 14% for county history.
-- The worst days in the cleaned data fall on Helene (27-28 Sep 2024), Milton
-  (10-11 Oct) and Beryl (8-10 Jul): the data pipeline is sound.
+- The model beats both rules of thumb at every level, by 2x (Minor+) to more
+  than 10x (Major+ and Severe). Severe county-days are rare (about 0.01% of
+  county-days), so that last column rests on few events.
+- The 1% of county-days the model rates riskiest hold **46%** of all
+  customer-hours of interruption, against 14% for the forecast-gust ranking
+  and 21% for county history.
 
-### What does not work yet: the size of extreme storms
+### Version 2: crew allocation (illustrative costs)
 
-| Storm | Actual customer-hours | Forecast customer-hours | Top-20 worst counties found (model / gust rule) |
-|---|---|---|---|
-| Beryl | 114.7 M | 2.1 M (2%) | 13 / 12 |
-| Helene | 144.9 M | 12.8 M (9%) | 2 / 0 |
-| Milton | 136.9 M | 1.0 M (1%) | 13 / 16 |
-
-On ordinary days the size forecast is roughly right (validation-period
-calibration factor 1.46), but hurricanes are underestimated by one to two
-orders of magnitude, and most of Helene's worst-hit counties were missed by every method.
-Two causes: the model trained on one year (2023) with no storm of this size,
-and tree models cannot predict values beyond what they saw in training.
-
-### Crew allocation (illustrative costs)
-
-Test period, 100 crews per Census division per day:
+2024, 100 crews per Census division per day:
 
 | Policy | Crew-days | Customer-hours avoided | Net value | Share of perfect foresight |
 |---|---|---|---|---|
-| Perfect foresight | 20,092 | 61.5 M | $313.6 M | 100% |
+| Perfect foresight | 41,066 | 122.0 M | $604.1 M | 100% |
+| **Model** | 25,602 | 39.8 M | **$14.4 M** | **2%** |
 | No pre-staging | 0 | 0 | $0 | 0% |
-| **Model** | 12,052 | 17.2 M | -$8.6 M | -3% |
-| Gust rule (>= 36 m/s, tuned on validation) | 7,600 | 2.5 M | -$88.5 M | -28% |
-| County history | 15,176 | 10.2 M | -$125.5 M | -40% |
+| Gust rule (>= 36 m/s, tuned on validation) | 20,400 | 4.0 M | -$266.1 M | -44% |
+| County history | 46,908 | 25.6 M | -$447.1 M | -74% |
 
-- The model's allocation beats the gust rule in **all 72** cost scenarios
-  tested (crew budget, crew cost, value per customer-hour, achievable
-  speed-up), so the comparison with today's practice does not hinge on the
-  assumed costs.
-- During the hurricanes themselves every policy creates value (model $1.7 M /
-  $5.4 M / $1.5 M on Beryl / Helene / Milton; perfect foresight $10.2 M /
-  $19.2 M / $13.3 M). Over the whole half-year, false alarms on ordinary
-  days outweigh it: no policy beats staging nothing yet.
-- Perfect foresight shows $314 M of value available in the period: the
-  limit is forecast accuracy on big storms, not the optimiser.
+- The model is the only policy that beats staging nothing over the year, and
+  it beats the gust rule in **all 72** cost scenarios tested (crew budget,
+  crew cost, value per customer-hour, achievable speed-up), so the comparison
+  with today's practice does not hinge on the assumed costs.
+- It still captures only 2% of the value perfect foresight shows is there:
+  false alarms on ordinary days cancel most of what it earns during storms.
+
+### Version 2: named storms, all out of sample
+
+| Storm | Model used | Actual customer-hours | Top-20 worst counties found (model / gust rule) | Net value: model / gust rule / perfect |
+|---|---|---|---|---|
+| Ida (2021) | retrained without 2021 | 88.8 M | 12 / 15 | $4.5 M / $2.9 M / $19.9 M |
+| Ian (2022) | retrained without 2022 | 145.3 M | 11 / 16 | $6.8 M / $6.1 M / $13.5 M |
+| Beryl (2024) | main model | 114.7 M | 13 / 12 | $3.2 M / $3.3 M / $10.2 M |
+| Helene (2024) | main model | 144.9 M | 3 / 0 | $6.8 M / $1.4 M / $19.2 M |
+| Milton (2024) | main model | 136.9 M | 13 / 16 | $10.8 M / $4.4 M / $13.3 M |
+
+- The model's allocation is worth more than the gust rule's on four of the
+  five storms and level on Beryl, capturing 23% (Ida) to 81% (Milton) of the
+  perfect-foresight value.
+- The gust rule often names more of the worst-hit counties (Ida, Ian,
+  Milton) but spends crews on many counties that stay up; the model spreads
+  crews in proportion to expected damage.
+- Helene did its worst damage far inland (Georgia, the Carolinas, the
+  southern Appalachians); every method still misses most of those counties.
+
+### What version 2 changed compared with version 1
+
+| Measure | Version 1 | Version 2 |
+|---|---|---|
+| PR-AUC, Major+ / Severe | 0.037 / 0.014 | 0.148 / 0.185 |
+| Customer-hours in the model's top 1% of county-days | 34% | 46% |
+| Predicted / actual customer-hours, whole test period | 0.31 | 0.51 |
+| Model's net value, share of perfect foresight | -3% | +2% |
+| Model's net value on Beryl / Helene / Milton | $1.7 M / $5.4 M / $1.5 M | $3.2 M / $6.8 M / $10.8 M |
+| Helene's top-20 counties found by the model | 2 | 3 |
+
+Training on three years that include Laura, Ida and Ian mostly improved the
+rare, high-severity end: the levels that matter for crew staging. Totals are
+still underestimated by about half, and the false-alarm cost is still almost
+as large as the storm-day value.
 
 Dollar values rest on **illustrative** cost assumptions (`$15,000` per
 crew-day, `$10` per customer-hour avoided, up to 5,000 customer-hours avoided
@@ -187,21 +212,20 @@ per crew, at most 30% of a county's customer-hours avoidable), not utility
 data. Re-run them with a client's numbers using `scripts/what_if.py` or the
 Databricks `notebooks/what_if_crew_budget` notebook.
 
-### Version 2: what version 1 motivates
+### Next modelling steps
 
-| Finding in version 1 | Change in version 2 |
-|---|---|
-| One training year, no hurricane of Beryl/Helene/Milton size | Train on 2020-2022: Laura (2020), Ida (2021), Ian (2022) |
-| Validation on a calm half-year; calibration (x1.46) cannot fix storm size | Validate on all of 2023, including hurricane season |
-| Test covers half a year | Test on all of 2024 |
-| Two storms out of sample | Five storm replays; Ida and Ian with a model retrained without their year |
+- Fewer false alarms: stage crews only above a minimum forecast probability,
+  tuned on validation.
+- Storm size: a separate model for hurricane and tropical-storm days, with
+  features from the National Hurricane Center's forecast track.
+- Inland flooding (Helene): add forecast rainfall totals over several days
+  and terrain.
+- The full August 2018-2024 window with every forecast hour (bundle target
+  `full`), on a paid workspace.
 
-Run with: `databricks bundle deploy -t free --var years=2020-2024
+To reproduce version 2: `databricks bundle deploy -t free --var years=2020-2024
 --var start_date=2020-01-01 --var valid_start=2023-01-01
 --var test_start=2024-01-01 --var events=""`, then `databricks bundle run`.
-Next modelling steps if storm size stays underestimated: a separate model
-for hurricane days, and fewer false alarms by requiring a minimum forecast
-probability before staging.
 
 ## 6. Run it
 
@@ -251,7 +275,7 @@ docs/                  business case, architecture, Databricks, data dictionary
 
 ## 8. Limitations and next steps
 
-- Version 2 run with a longer training window (section 5).
+- Fewer false alarms and better storm-size forecasts (section 5).
 - Calibrate the crew benefit curve with a utility's restoration records.
 - Carry staged crews across the days of a multi-day storm (a multi-period allocation).
 - Extend to day 2-3 with a longer-range forecast model.

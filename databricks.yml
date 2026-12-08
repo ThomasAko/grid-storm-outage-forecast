@@ -26,7 +26,7 @@ sync:
 variables:
   wheel_version:
     description: Version in pyproject.toml; bump both when the code changes so the job environment reinstalls it
-    default: "1.0.2"
+    default: "1.0.3"
   catalog:
     description: Unity Catalog catalog to create the schemas in (Free Edition and new workspaces have one named "workspace")
     default: workspace

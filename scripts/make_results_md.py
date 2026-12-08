@@ -1,7 +1,7 @@
 """Turn reports/summary.json (written by the `publish` step) into the README's
 results section. Every number comes from the run; nothing is typed by hand.
 
-Usage: python scripts/make_results_md.py reports/summary.json > reports/RESULTS.md
+Usage: python scripts/make_results_md.py reports/summary_v2.json > reports/RESULTS_v2.md
 """
 import json
 import sys

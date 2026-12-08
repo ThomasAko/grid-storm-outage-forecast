@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "outage_forecast"
-version = "1.0.2"
+version = "1.0.3"
 description = "Storm outage forecasting and crew allocation (EAGLE-I + NOAA HRRR, PySpark)"
 requires-python = ">=3.10"
 # Runtime libraries are provided by the platform (Spark, pandas) or listed in

@@ -215,6 +215,33 @@ def load_grid(path: str) -> dict:
 # --------------------------------------------------------------------------
 # One forecast run -> county features for the next local day
 # --------------------------------------------------------------------------
+def _read_field(path: str, rng, size: int | None):
+    """Decode one field; None if the archive is missing it or it is unreadable.
+
+    NOAA's archive has holes: sometimes an .idx exists but the GRIB2 file
+    does not (404), or a message is truncated. One bad hour should cost that
+    hour, not the whole job. Raises FileNotFoundError so the caller can skip
+    the rest of a missing file without more requests.
+    """
+    try:
+        data = read_bytes(path, *rng)
+    except FileNotFoundError:
+        raise
+    except Exception:  # noqa: BLE001  (network error after retries)
+        return None
+    # A complete GRIB2 message starts with "GRIB" and ends with "7777"; a
+    # truncated one can crash the C decoder outright, so check before decoding.
+    if not (data.startswith(b"GRIB") and data.endswith(b"7777")):
+        return None
+    try:
+        v = decode(data)
+    except Exception:  # noqa: BLE001
+        return None
+    if size is not None and v.size != size:
+        return None
+    return v
+
+
 def process_run(base: str, run_date: date, cycle: int, fh0: int, fh1: int, grid: dict, step: int = 1):
     """Return a pandas DataFrame (one row per county) or None if the run is missing.
 
@@ -238,30 +265,39 @@ def process_run(base: str, run_date: date, cycle: int, fh0: int, fh1: int, grid:
         except FileNotFoundError:
             continue
         got = False
-        for name, pattern, kind in HOURLY_FIELDS:
-            rng = find(index, pattern.format(h=h, p=h - 1))
-            if rng is None:
-                continue
-            v = decode(read_bytes(path, *rng))
-            got = True
-            if name not in acc:
-                acc[name] = ((v > 0.5).astype("float32") if kind == "any"
-                             else np.nan_to_num(v) * step if kind == "sum" else v.copy())
-                continue
-            if kind == "max":
-                np.fmax(acc[name], v, out=acc[name])
-            elif kind == "min":
-                np.fmin(acc[name], v, out=acc[name])
-            elif kind == "sum":
-                acc[name] += np.nan_to_num(v) * step
-            elif kind == "any":
-                np.fmax(acc[name], (v > 0.5).astype("float32"), out=acc[name])
-        for name, pattern, scale in CUMULATIVE_FIELDS:
-            if h in (fh0, fh1):
-                rng = find(index, pattern.format(h=h))
-                if rng:
-                    v = decode(read_bytes(path, *rng)) * scale
-                    (cum_first if h == fh0 else cum_last)[name] = v
+        try:
+            for name, pattern, kind in HOURLY_FIELDS:
+                rng = find(index, pattern.format(h=h, p=h - 1))
+                if rng is None:
+                    continue
+                size = next(iter(acc.values())).size if acc else None
+                v = _read_field(path, rng, size)
+                if v is None:
+                    continue
+                got = True
+                if name not in acc:
+                    acc[name] = ((v > 0.5).astype("float32") if kind == "any"
+                                 else np.nan_to_num(v) * step if kind == "sum" else v.copy())
+                    continue
+                if kind == "max":
+                    np.fmax(acc[name], v, out=acc[name])
+                elif kind == "min":
+                    np.fmin(acc[name], v, out=acc[name])
+                elif kind == "sum":
+                    acc[name] += np.nan_to_num(v) * step
+                elif kind == "any":
+                    np.fmax(acc[name], (v > 0.5).astype("float32"), out=acc[name])
+            for name, pattern, scale in CUMULATIVE_FIELDS:
+                if h in (fh0, fh1):
+                    rng = find(index, pattern.format(h=h))
+                    if rng:
+                        v = _read_field(path, rng, None)
+                        if v is None:
+                            continue
+                        v = v * scale
+                        (cum_first if h == fh0 else cum_last)[name] = v
+        except FileNotFoundError:  # .idx present but the GRIB2 file is missing
+            pass
         hours += int(got)
     if hours == 0:
         return None
